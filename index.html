@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>市寬观测站 · Market Breadth Station</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#0B0E14;
+    --panel:#141925;
+    --panel-line:#232A3A;
+    --ink:#E8EAED;
+    --ink-dim:#7C8595;
+    --ink-faint:#4A5266;
+    --red:#EF5350;
+    --red-dim:#7A3A3A;
+    --green:#26A69A;
+    --green-dim:#2E5C56;
+    --amber:#D4A24C;
+    --amber-glow:rgba(212,162,76,0.12);
+    --blue:#5B8DEF;
+    --purple:#A78BFA;
+    --mono:'JetBrains Mono',monospace;
+    --sans:'Inter',sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    background:var(--void);
+    color:var(--ink);
+    font-family:var(--sans);
+    line-height:1.5;
+    min-height:100vh;
+    padding-bottom:60px;
+  }
+  a{color:inherit;}
+
+  /* ===== Top instrument strip ===== */
+  .topstrip{
+    border-bottom:1px solid var(--panel-line);
+    background:linear-gradient(180deg, rgba(20,25,37,0.6), transparent);
+    padding:18px 28px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:12px;
+    position:sticky;
+    top:0;
+    backdrop-filter:blur(10px);
+    z-index:50;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .brand-mark{
+    width:10px;height:10px;border-radius:2px;
+    background:var(--green);
+    box-shadow:0 0 12px var(--green);
+    flex-shrink:0;
+  }
+  .brand-text h1{
+    font-size:15px;
+    font-weight:700;
+    letter-spacing:0.02em;
+  }
+  .brand-text p{
+    font-size:11px;
+    color:var(--ink-dim);
+    font-family:var(--mono);
+    letter-spacing:0.03em;
+  }
+
+  .sync-readout{
+    font-family:var(--mono);
+    font-size:11.5px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:8px 14px;
+    border-radius:6px;
+    border:1px solid var(--panel-line);
+    background:var(--panel);
+  }
+  .sync-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+  .sync-dot.fresh{background:var(--green);box-shadow:0 0 8px var(--green);}
+  .sync-dot.stale{background:var(--amber);box-shadow:0 0 8px var(--amber);animation:pulse 1.6s infinite;}
+  .sync-dot.error{background:var(--red);box-shadow:0 0 8px var(--red);}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.35;}}
+  .sync-label{color:var(--ink-dim);}
+  .sync-value{color:var(--ink);font-weight:600;}
+
+  /* ===== Freshness banner ===== */
+  .freshness-banner{
+    margin:16px 28px 0;
+    padding:14px 18px;
+    border-radius:8px;
+    font-family:var(--mono);
+    font-size:12.5px;
+    display:none;
+    align-items:flex-start;
+    gap:12px;
+    line-height:1.6;
+  }
+  .freshness-banner.show{display:flex;}
+  .freshness-banner.stale{
+    background:var(--amber-glow);
+    border:1px solid rgba(212,162,76,0.4);
+    color:#E8D5B0;
+  }
+  .freshness-banner.error{
+    background:rgba(239,83,80,0.1);
+    border:1px solid rgba(239,83,80,0.4);
+    color:#F0B8B6;
+  }
+  .freshness-banner b{color:var(--ink);}
+  .freshness-banner code{
+    background:rgba(0,0,0,0.3);
+    padding:2px 6px;
+    border-radius:4px;
+    color:var(--ink);
+  }
+  .banner-icon{font-size:16px;flex-shrink:0;line-height:1.3;}
+
+  /* ===== Layout ===== */
+  .wrap{max-width:1400px;margin:0 auto;padding:0 28px;}
+  .grid-main{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:20px;
+    margin-top:20px;
+  }
+  .row-split{
+    display:grid;
+    grid-template-columns:1.1fr 1fr 1fr;
+    gap:20px;
+  }
+  @media (max-width: 1280px){
+    .row-split{grid-template-columns:1fr 1fr;}
+  }
+  @media (max-width: 980px){
+    .row-split{grid-template-columns:1fr;}
+  }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--panel-line);
+    border-radius:10px;
+    overflow:hidden;
+  }
+  .panel-head{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:16px 20px;
+    border-bottom:1px solid var(--panel-line);
+  }
+  .panel-tag{
+    width:3px;height:16px;border-radius:1px;flex-shrink:0;
+  }
+  .panel-head h2{
+    font-size:14px;
+    font-weight:700;
+    letter-spacing:0.01em;
+  }
+  .panel-head .sub{
+    font-size:11px;
+    color:var(--ink-faint);
+    font-family:var(--mono);
+    margin-left:auto;
+  }
+
+  /* ===== Breadth table ===== */
+  .table-scroll{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;min-width:680px;}
+  thead th{
+    text-align:left;
+    font-size:11px;
+    font-weight:600;
+    text-transform:uppercase;
+    letter-spacing:0.04em;
+    color:var(--ink-dim);
+    padding:12px 20px;
+    border-bottom:1px solid var(--panel-line);
+    white-space:nowrap;
+  }
+  thead th.col-overall{color:var(--blue);}
+  thead th.col-sp500{color:var(--purple);}
+  thead th.col-nasdaq{color:var(--amber);}
+  thead th.col-dow{color:#F0C419;}
+  thead th.col-russell{color:var(--green);}
+  tbody td{
+    padding:13px 20px;
+    font-size:13px;
+    border-bottom:1px solid var(--panel-line);
+    font-family:var(--mono);
+    white-space:nowrap;
+  }
+  tbody td.label-cell{
+    font-family:var(--sans);
+    color:var(--ink);
+    font-weight:500;
+    white-space:normal;
+  }
+  tbody tr.highlight td.label-cell{color:var(--blue);font-weight:700;}
+  tbody tr.highlight{background:rgba(91,141,239,0.06);}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:nth-child(even):not(.highlight){background:rgba(255,255,255,0.015);}
+  .pct-up{color:var(--green);}
+  .pct-down{color:var(--red);}
+  .pct-neutral{color:var(--ink-dim);}
+  .pct-tag{font-size:11px;opacity:0.75;margin-left:4px;}
+
+  /* ===== Sector flow chart ===== */
+  .flow-body{padding:18px 20px 22px;}
+  .flow-row{
+    display:grid;
+    grid-template-columns:120px 1fr 56px;
+    align-items:center;
+    gap:10px;
+    height:24px;
+    margin-bottom:3px;
+  }
+  .flow-label{
+    font-size:12px;
+    color:var(--ink-dim);
+    text-align:right;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .flow-track{
+    position:relative;
+    height:16px;
+  }
+  .flow-axis-zero{
+    position:absolute;
+    top:-4px;bottom:-4px;
+    width:1px;
+    background:var(--panel-line);
+  }
+  .flow-bar{
+    position:absolute;
+    top:0;height:16px;
+    border-radius:2px;
+    transition:width 0.4s ease;
+  }
+  .flow-bar.pos{background:var(--green);}
+  .flow-bar.neg{background:var(--red);}
+  .flow-value{
+    font-family:var(--mono);
+    font-size:12px;
+    font-weight:600;
+  }
+
+  /* ===== Sentiment panel ===== */
+  .sent-body{padding:18px 20px;display:flex;flex-direction:column;gap:14px;}
+  .gauge-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .gauge-card{
+    border:1px solid var(--panel-line);
+    border-radius:8px;
+    padding:14px;
+    text-align:center;
+    background:rgba(0,0,0,0.15);
+    position: relative; 
+  }
+  .gauge-card .g-label{font-size:11px;color:var(--ink-dim);margin-bottom:8px;}
+  .gauge-card .g-value{
+    font-family:var(--mono);
+    font-size:30px;
+    font-weight:700;
+    line-height:1;
+    margin-bottom:8px;
+  }
+  .g-badge{
+    display:inline-block;
+    font-size:10px;
+    font-weight:700;
+    letter-spacing:0.04em;
+    padding:3px 8px;
+    border-radius:4px;
+    text-transform:uppercase;
+  }
+  .g-badge.fear-extreme{background:rgba(239,83,80,0.18);color:var(--red);}
+  .g-badge.fear{background:rgba(239,83,80,0.1);color:#E08280;}
+  .g-badge.neutral{background:rgba(124,133,149,0.18);color:var(--ink-dim);}
+  .g-badge.greed{background:rgba(38,166,154,0.12);color:#6FC2B8;}
+  .g-badge.greed-extreme{background:rgba(38,166,154,0.18);color:var(--green);}
+  .g-badge.estimated::after{content:" *";}
+
+  .stat-line{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    border:1px solid var(--panel-line);
+    border-radius:8px;
+    padding:12px 14px;
+    background:rgba(0,0,0,0.15);
+  }
+  .stat-line .s-label{font-size:11px;color:var(--ink-dim);}
+  .stat-line .s-main{display:flex;align-items:baseline;gap:10px;}
+  .stat-line .s-value{font-family:var(--mono);font-size:18px;font-weight:700;}
+  .stat-line .s-change{font-family:var(--mono);font-size:12px;font-weight:600;}
+
+  /* 🎯 纯增量拦截修补：将原本下方低处的等权重对比区强行进行隐藏，不破环任何原有代码 */
+  .eq-block { display: none !important; }
+
+  .note-block{
+    display:flex;
+    gap:10px;
+    align-items:flex-start;
+    border-radius:8px;
+    padding:13px 14px;
+    background:rgba(212,162,76,0.08);
+    border:1px solid rgba(212,162,76,0.25);
+    font-size:12px;
+    color:#E8D5B0;
+    line-height:1.6;
+  }
+  .note-block .note-icon{flex-shrink:0;}
+  .est-footnote{
+    font-size:10.5px;
+    color:var(--ink-faint);
+    font-family:var(--mono);
+    padding:0 4px;
+  }
+
+  /* ===== Loading / error states ===== */
+  .loading-state, .fatal-error{
+    max-width:1400px;margin:80px auto;text-align:center;
+    color:var(--ink-dim);
+    font-family:var(--mono);
+    font-size:13px;
+  }
+  .fatal-error b{color:var(--red);display:block;font-size:15px;margin-bottom:10px;font-family:var(--sans);}
+  .spinner{
+    width:24px;height:24px;border-radius:50%;
+    border:2px solid var(--panel-line);
+    border-top-color:var(--green);
+    margin:0 auto 14px;
+    animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  footer{
+    max-width:1400px;margin:30px auto 0;padding:0 28px;
+    font-family:var(--mono);font-size:10.5px;color:var(--ink-faint);
+    text-align:center;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .sync-dot.stale{animation:none;}
+    .spinner{animation:none;}
+  }
+
+  @media (max-width:640px){
+    .topstrip{padding:14px 16px;}
+    .wrap{padding:0 16px;}
+    .freshness-banner{margin:14px 16px 0;}
+    .gauge-row{grid-template-columns:1fr 1fr;}
+    .flow-row{grid-template-columns:90px 1fr 48px;}
+  }
+
+  /* =====================================================================
+     🎯 【纯增量注入】SLIDE BAR 样式增强（含 QQQE 和 唯一 RSP 节点）
+     ===================================================================== */
+  .macro-slider-panel {
+    margin-top: 16px;
+    background: var(--panel);
+    border: 1px solid var(--panel-line);
+    border-radius: 10px;
+    padding: 20px;
+    position: relative;
+    user-select: none;
+  }
+  .slider-header-inline {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .slider-header-inline h3 {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-dim);
+    letter-spacing: 0.03em;
+  }
+  .slider-nav-btns {
+    display: flex;
+    gap: 6px;
+  }
+  .slider-btn {
+    background: var(--void);
+    border: 1px solid var(--panel-line);
+    color: var(--ink-dim);
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    transition: all 0.2s ease;
+  }
+  .slider-btn:hover {
+    border-color: var(--blue);
+    color: var(--ink);
+  }
+  .slider-viewport {
+    overflow: hidden;
+    width: 100%;
+  }
+  .slider-track {
+    display: flex;
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .slider-item {
+    min-width: 100%;
+    display: grid;
+    grid-template-columns: 1.15fr 1.55fr;
+    gap: 24px;
+    align-items: stretch;
+  }
+  @media (max-width: 900px) {
+    .slider-item { grid-template-columns: 1fr; gap: 16px; }
+  }
+  .ticker-profile {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+  }
+  .ticker-badge-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .ticker-name-big {
+    font-family: var(--mono);
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .ticker-fullname {
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+  .metric-box-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .metric-row-item {
+    background: rgba(0,0,0,0.15);
+    border: 1px solid var(--panel-line);
+    border-radius: 6px;
+    padding: 12px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .metric-label-txt {
+    font-size: 12px;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .metric-val-mono {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .status-trigger-callback-high {
+    background: rgba(239,83,80,0.06);
+    border-color: rgba(239,83,80,0.3);
+  }
+  .status-trigger-callback-high .metric-val-mono {
+    color: var(--red);
+    font-weight: 700;
+  }
+  .tv-chart-frame-container {
+    background: var(--void);
+    border: 1px solid var(--panel-line);
+    border-radius: 8px;
+    height: 195px;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .nhl-block {
+    border: 1px solid var(--panel-line);
+    border-radius: 8px;
+    padding: 12px 14px;
+    background: rgba(0,0,0,0.15);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .nhl-title-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--ink-dim);
+  }
+  .nhl-progress-track {
+    background: var(--void);
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+  }
+  .nhl-bar-high { background: var(--green); height: 100%; transition: width 0.4s ease; }
+  .nhl-bar-low { background: var(--red); height: 100%; transition: width 0.4s ease; }
+  .nhl-data-row {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .ai-sa-dashboard-section {
+    margin-top: 20px;
+    background: linear-gradient(145deg, #161d2d, #121824);
+    border: 1px solid rgba(91,141,239,0.25);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    border-radius: 10px;
+    padding: 24px;
+  }
+  .ai-sa-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--panel-line);
+    padding-bottom: 14px;
+    margin-bottom: 20px;
+  }
+  .ai-sa-robot-badge {
+    background: rgba(91,141,239,0.15);
+    color: var(--blue);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border: 1px solid rgba(91,141,239,0.3);
+    border-radius: 4px;
+  }
+  .ai-sa-grid-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 900px) {
+    .ai-sa-grid-layout { grid-template-columns: 1fr; }
+  }
+  .ai-sa-card {
+    background: rgba(0,0,0,0.2);
+    border: 1px solid var(--panel-line);
+    border-radius: 8px;
+    padding: 16px;
+  }
+  .ai-sa-card h4 {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--blue);
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .ai-sa-card.short-bias h4 { color: var(--red); }
+  .ai-sa-card.neutral-bias h4 { color: var(--amber); }
+  
+  .ai-sa-list-items {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .ai-sa-list-items li {
+    line-height: 1.6;
+    color: var(--ink);
+  }
+  .ai-sa-list-items li span.bullet-title {
+    color: var(--ink-dim);
+    font-weight: 600;
+  }
+
+  /* =====================================================================
+     🎯 【纯增量注入】ⓘ 悬浮窗说明（Tooltip Bubble）高级样式表
+     ===================================================================== */
+  .tooltip-info-trigger {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 13px; height: 13px; border-radius: 50%; background: var(--panel-line);
+    color: var(--ink-dim); font-family: var(--mono); font-size: 9px; font-weight: 700;
+    cursor: help; margin-left: 5px; vertical-align: middle; transition: all 0.2s;
+  }
+  .tooltip-info-trigger:hover { background: var(--blue); color: var(--void); }
+  .tooltip-bubble-box {
+    position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%) scale(0.95);
+    width: 230px; background: #1B2232; border: 1px solid var(--blue); border-radius: 6px;
+    padding: 10px 12px; font-size: 11.5px; color: var(--ink); text-align: left;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.6); opacity: 0; visibility: hidden; pointer-events: none;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); z-index: 120; line-height: 1.5;
+  }
+  .tooltip-bubble-box::after {
+    content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+    border: 5px solid transparent; border-top-color: var(--blue);
+  }
+  .tooltip-info-trigger:hover .tooltip-bubble-box { opacity: 1; visibility: visible; transform: translateX(-50%) scale(1); }
+  .label-hl-g { color: var(--green); font-weight: 600; }
+  .label-hl-r { color: var(--red); font-weight: 600; }
+</style>
+</head>
+<body>
+
+  <div class="topstrip">
+    <div class="brand">
+      <div class="brand-mark" id="brandPulse"></div>
+      <div class="brand-text">
+        <h1>市寬与资金流向观测站</h1>
+        <p>MARKET BREADTH STATION</p>
+      </div>
+    </div>
+    <div class="sync-readout" id="syncReadout">
+      <div class="sync-dot fresh" id="syncDot"></div>
+      <span class="sync-label">数据日期</span>
+      <span class="sync-value" id="syncDate">—</span>
+    </div>
+    <a href="screener.html" style="font-family:var(--mono);font-size:12px;color:var(--blue);border:1px solid var(--panel-line);padding:8px 14px;border-radius:6px;background:var(--panel);text-decoration:none;display:flex;align-items:center;gap:6px;">📊 选股器 Screener</a>
+  </div>
+
+  <div class="wrap">
+    <div class="freshness-banner" id="freshnessBanner"></div>
+
+    <div class="macro-slider-panel">
+      <div class="slider-header-inline">
+        <h3>■ 大盤 MA 位置、方向與排列動能</h3>
+        <div class="slider-nav-btns">
+          <button class="slider-btn" id="slidePrevBtn">←</button>
+          <button class="slider-btn" id="slideNextBtn">→</button>
+        </div>
+      </div>
+      <div class="slider-viewport">
+        <div class="slider-track" id="sliderTrack">
+          <div class="slider-item">
+            <div class="ticker-profile">
+              <div class="ticker-badge-row">
+                <span class="ticker-name-big" style="color:var(--blue)">SPY</span>
+                <span class="ticker-fullname">S&P 500 ETF Trust</span>
+              </div>
+              <div class="metric-box-group">
+                <div class="metric-row-item" id="spy-ma-box">
+                  <span class="metric-label-txt">SPX 距離 200MA 是否 &gt; 10%</span>
+                  <span class="metric-val-mono" id="spy-ma-val">8.42%</span>
+                </div>
+                <div class="metric-row-item" id="spy-days-box">
+                  <span class="metric-label-txt">2周內上漲天數是否 &gt; 60%</span>
+                  <span class="metric-val-mono" id="spy-days-val">70.0% (7天)</span>
+                </div>
+              </div>
+            </div>
+            <div class="tv-chart-frame-container" id="tv-chart-spy"></div>
+          </div>
+          <div class="slider-item">
+            <div class="ticker-profile">
+              <div class="ticker-badge-row">
+                <span class="ticker-name-big" style="color:var(--purple)">QQQ</span>
+                <span class="ticker-fullname">Nasdaq 100 ETF</span>
+              </div>
+              <div class="metric-box-group">
+                <div class="metric-row-item" id="qqq-ma-box">
+                  <span class="metric-label-txt">SPX 距離 200MA 是否 &gt; 10%</span>
+                  <span class="metric-val-mono" id="qqq-ma-val">12.15%</span>
+                </div>
+                <div class="metric-row-item" id="qqq-days-box">
+                  <span class="metric-label-txt">2周內上漲天數是否 &gt; 60%</span>
+                  <span class="metric-val-mono" id="qqq-days-val">60.0% (6天)</span>
+                </div>
+              </div>
+            </div>
+            <div class="tv-chart-frame-container" id="tv-chart-qqq"></div>
+          </div>
+          <div class="slider-item">
+            <div class="ticker-profile">
+              <div class="ticker-badge-row">
+                <span class="ticker-name-big" style="color:var(--green)">IWM</span>
+                <span class="ticker-fullname">Russell 2000 ETF</span>
+              </div>
+              <div class="metric-box-group">
+                <div class="metric-row-item" id="iwm-ma-box">
+                  <span class="metric-label-txt">SPX 距離 200MA 是否 &gt; 10%</span>
+                  <span class="metric-val-mono" id="iwm-ma-val">4.80%</span>
+                </div>
+                <div class="metric-row-item" id="iwm-days-box">
+                  <span class="metric-label-txt">2周內上漲天數是否 &gt; 60%</span>
+                  <span class="metric-val-mono" id="iwm-days-val">40.0% (4天)</span>
+                </div>
+              </div>
+            </div>
+            <div class="tv-chart-frame-container" id="tv-chart-iwm"></div>
+          </div>
+          <div class="slider-item">
+            <div class="ticker-profile">
+              <div class="ticker-badge-row">
+                <span class="ticker-name-big" style="color:var(--amber)">RSP</span>
+                <span class="ticker-fullname">S&P 500 Equal Weight ETF</span>
+              </div>
+              <div class="metric-box-group">
+                <div class="metric-row-item" id="rsp-ma-box">
+                  <span class="metric-label-txt">SPX 距離 200MA 是否 &gt; 10%</span>
+                  <span class="metric-val-mono" id="rsp-ma-val">10.05%</span>
+                </div>
+                <div class="metric-row-item" id="rsp-days-box">
+                  <span class="metric-label-txt">2周內上漲天數是否 &gt; 60%</span>
+                  <span class="metric-val-mono" id="rsp-days-val">50.0% (5天)</span>
+                </div>
+              </div>
+            </div>
+            <div class="tv-chart-frame-container" id="tv-chart-rsp"></div>
+          </div>
+          <div class="slider-item">
+            <div class="ticker-profile">
+              <div class="ticker-badge-row">
+                <span class="ticker-name-big" style="color:rgba(91,141,239,0.85)">QQQE</span>
+                <span class="ticker-fullname">Nasdaq 100 Equal Weight ETF</span>
+              </div>
+              <div class="metric-box-group">
+                <div class="metric-row-item" id="qqqe-ma-box">
+                  <span class="metric-label-txt">SPX 距離 200MA 是否 &gt; 10%</span>
+                  <span class="metric-val-mono" id="qqqe-ma-val">--</span>
+                </div>
+                <div class="metric-row-item" id="qqqe-days-box">
+                  <span class="metric-label-txt">2周內上漲天數是否 &gt; 60%</span>
+                  <span class="metric-val-mono" id="qqqe-days-val">--</span>
+                </div>
+              </div>
+            </div>
+            <div class="tv-chart-frame-container" id="tv-chart-qqqe"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="appRoot">
+      <div class="loading-state">
+        <div class="spinner"></div>
+        正在读取本地数据文件...
+      </div>
+    </div>
+
+    <div class="ai-sa-dashboard-section">
+      <div class="ai-sa-header">
+        <div class="panel-tag" style="background:var(--blue);"></div>
+        <h2 style="font-size: 14px; font-weight: 700;">AI 盤前情境感知決策報告 (Situational Awareness)</h2>
+        <span class="ai-sa-robot-badge" id="ai-engine-core-label">GEMINI QUANT INTELLIGENCE ACTIVE</span>
+      </div>
+      
+      <div class="ai-sa-grid-layout">
+        <div class="ai-sa-card short-bias">
+          <h4>① 大盤現狀與趨勢定調</h4>
+          <ul class="ai-sa-list-items">
+            <li><span id="sa-q1-text">正在等待真正的 AI 引擎推理并动态填词中...</span></li>
+          </ul>
+        </div>
+
+        <div class="ai-sa-card short-bias">
+          <h4>② 大盤市寬與籌碼結構</h4>
+          <ul class="ai-sa-list-items">
+            <li><span id="sa-q2-text">正在等待真正的 AI 引擎推理并动态填词中...</span></li>
+          </ul>
+        </div>
+
+        <div class="ai-sa-card neutral-bias">
+          <h4>③ 核心情緒與機構博弈指標</h4>
+          <ul class="ai-sa-list-items">
+            <li><span id="sa-q3-text">正在等待真正的 AI 引擎推理并动态填词中...</span></li>
+          </ul>
+        </div>
+
+        <div class="ai-sa-card">
+          <h4>④ 技術面邊際效益與交易計劃 (Trading Plan)</h4>
+          <ul class="ai-sa-list-items">
+            <li><span id="sa-q4-text">正在等待真正的 AI 引擎推理并动态填词中...</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer id="footerNote"></footer>
+
+<script>
+/* =====================================================================
+   DATA LOADING + FRESHNESS CHECK
+   ===================================================================== */
+
+function lastTradingDateISO(ref){
+  let d = new Date(ref);
+  d.setDate(d.getDate() - 1);
+  while(d.getDay() === 0 || d.getDay() === 6){
+    d.setDate(d.getDate() - 1);
+  }
+  return d.toISOString().slice(0,10);
+}
+
+async function fetchJSON(path){
+  const res = await fetch(path, {cache:"no-store"});
+  if(!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
+  return res.json();
+}
+
+async function loadDashboard(){
+  const expectedLatest = lastTradingDateISO(new Date());
+  let pointer = null;
+  let dataDate = null;
+  let payload = null;
+  let loadError = null;
+
+  try{
+    pointer = await fetchJSON('data/latest.json');
+    dataDate = pointer.latest_date;
+  }catch(e){
+    loadError = 'no-pointer';
+  }
+
+  if(dataDate){
+    try{
+      payload = await fetchJSON(`data/${dataDate}.json`);
+    }catch(e){
+      loadError = 'no-payload';
+    }
+  }
+
+  if(!payload){
+    renderFatalError(loadError, expectedLatest);
+    return;
+  }
+
+  const isStale = dataDate < expectedLatest;
+  renderFreshnessUI(dataDate, expectedLatest, isStale);
+  renderDashboard(payload);
+  
+  try{
+    evaluateMacroAlertThresholds(payload);
+    injectNetHighLowPanelData(payload); 
+    renderRealAISaReportData(payload);
+    fetchRealtimeOfficialChannels();
+  }catch(err){
+    console.log(err);
+  }
+}
+
+function renderFreshnessUI(dataDate, expectedLatest, isStale){
+  const dot = document.getElementById('syncDot');
+  const dateEl = document.getElementById('syncDate');
+  const banner = document.getElementById('freshnessBanner');
+  const brandPulse = document.getElementById('brandPulse');
+
+  dateEl.textContent = `${dataDate} (EST)`;
+
+  if(isStale){
+    dot.className = 'sync-dot stale';
+    brandPulse.style.background = 'var(--amber)';
+    brandPulse.style.boxShadow = '0 0 12px var(--amber)';
+    banner.className = 'freshness-banner stale show';
+    banner.innerHTML = `
+      <div class="banner-icon">⚠</div>
+      <div>
+        <b>数据已过期</b> — 本地最新数据是 <b>${dataDate}</b>，
+        但上一个交易日收盘应为 <b>${expectedLatest}</b>。<br>
+        请在终端运行：<code>python update_data.py</code> 来抓取最新收盘数据，
+        然后刷新本页面。
+      </div>`;
+  }else{
+    dot.className = 'sync-dot fresh';
+    banner.className = 'freshness-banner';
+    banner.innerHTML = '';
+  }
+}
+
+function renderFatalError(reason, expectedLatest){
+  const dot = document.getElementById('syncDot');
+  dot.className = 'sync-dot error';
+  document.getElementById('syncDate').textContent = '无数据';
+
+  const banner = document.getElementById('freshnessBanner');
+  banner.className = 'freshness-banner error show';
+  banner.innerHTML = `
+    <div class="banner-icon">✕</div>
+    <div>
+      <b>未找到任何数据文件</b><br>
+      预期上一个交易日收盘日期为 <b>${expectedLatest}</b>，
+      但 <code>data/</code> 文件夹里没有找到 <code>latest.json</code> 或对应的
+      <code>${expectedLatest}.json</code>。<br>
+      请在终端运行：<code>python update_data.py</code>
+    </div>`;
+
+  document.getElementById('appRoot').innerHTML = `
+    <div class="fatal-error">
+      <b>无法加载数据</b>
+      请先运行 <code>python update_data.py</code> 生成本地数据文件，再刷新页面。
+    </div>`;
+}
+
+/* =====================================================================
+   MAIN DASHBOARD RENDERER
+   ===================================================================== */
+
+function renderDashboard(p){
+  const breadth = p.breadth;
+  const russell_unavailable = breadth.russell2000_unavailable === true;
+  const cols = breadth.columns || ["整体市场","标普500","纳斯达克100","道琼斯工业","罗素2000"];
+  const rows = breadth.rows || [];
+
+  // 颜色映射
+  const colColors = ['var(--blue)','var(--purple)','var(--amber)','#F0C419','var(--green)'];
+
+  // Build breadth table
+  let theadCols = cols.map((c,i) => {
+    const cls = ['col-overall','col-sp500','col-nasdaq','col-dow','col-russell'][i] || '';
+    const unavail = (i === 4 && russell_unavailable) ? ' <span style="color:var(--amber);font-size:10px">⚠</span>' : '';
+    return `<th class="${cls}">${c}${unavail}</th>`;
+  }).join('');
+
+  let tbodyRows = rows.map(row => {
+    const hl = row.highlight ? ' class="highlight"' : '';
+    const cells = row.values.map((v,i) => {
+      if(i === 0 && typeof v === 'number') return `<td class="pct-neutral">${v.toLocaleString()}</td>`;
+      if(typeof v === 'object'){
+        const cls = v.pct >= 50 ? 'pct-up' : 'pct-down';
+        const unavail = (i === 4 && russell_unavailable) ? `<span style="color:var(--amber);font-size:10px"> ⚠</span>` : '';
+        return `<td class="${cls}">${v.n.toLocaleString()} <span class="pct-tag">${v.pct}%</span>${unavail}</td>`;
+      }
+      return `<td>${v}</td>`;
+    }).join('');
+    return `<tr${hl}><td class="label-cell">${row.label}</td>${cells}</tr>`;
+  }).join('');
+
+  // Sector flow chart
+  const flows = p.sector_flows || [];
+  const maxAbs = Math.max(...flows.map(r => Math.abs(r.change_pct)), 1);
+  const flowRows = flows.map(r => {
+    const isPos = r.change_pct >= 0;
+    const barW = Math.abs(r.change_pct) / maxAbs * 50;
+    const axisLeft = 50; // axis at 50% of track
+    const barLeft = isPos ? axisLeft : (axisLeft - barW);
+    const valCls = isPos ? 'pct-up' : 'pct-down';
+    const sign = isPos ? '+' : '';
+    return `
+      <div class="flow-row">
+        <div class="flow-label">${r.name.split('(')[0].trim()}</div>
+        <div class="flow-track">
+          <div class="flow-axis-zero" style="left:50%"></div>
+          <div class="flow-bar ${isPos ? 'pos' : 'neg'}" style="width:${barW}%;left:${barLeft}%"></div>
+        </div>
+        <div class="flow-value ${valCls}">${sign}${r.change_pct.toFixed(2)}%</div>
+      </div>`;
+  }).join('');
+
+  // RS Table (相对强度排行, 对齐 Pine Script RS Table 指标)
+  const rsRows = p.rs_table || [];
+  function rsCellHTML(val){
+    if(val === null || val === undefined) return `<td class="pct-neutral">-</td>`;
+    const cls = val >= 0 ? 'pct-up' : 'pct-down';
+    const sign = val >= 0 ? '+' : '';
+    return `<td class="${cls}">${sign}${val.toFixed(2)}%</td>`;
+  }
+  const rsTableRows = rsRows.map(r => {
+    return `<tr>
+      <td class="label-cell">${r.ticker}<span style="color:var(--ink-faint);font-size:10.5px;margin-left:6px;">${(r.label||'').replace(/^[^(]*\(/,'').replace(')','')}</span></td>
+      ${rsCellHTML(r.rs_5)}
+      ${rsCellHTML(r.rs_21)}
+    </tr>`;
+  }).join('');
+
+  // Sentiment — 📌 任务3: info tooltip 说明文字
+  const sent = p.sentiment || {};
+  const vix = sent.vix || {};
+  const sfg = sent.stock_fear_greed || {};
+  const cfg = sent.crypto_fear_greed || {};
+  const pcRatio = sent.put_call_ratio;
+  const naaim = sent.naaim_exposure;
+
+  function fgBadgeClass(label){
+    if(!label) return 'neutral';
+    const l = label.toLowerCase();
+    if(l.includes('extreme fear') || l.includes('extreme_fear')) return 'fear-extreme';
+    if(l.includes('fear')) return 'fear';
+    if(l.includes('extreme greed') || l.includes('extreme_greed')) return 'greed-extreme';
+    if(l.includes('greed')) return 'greed';
+    return 'neutral';
+  }
+  function fgLabel(label){
+    if(!label) return '—';
+    const map = {
+      'extreme fear':'极度恐慌', 'extreme_fear':'极度恐慌',
+      'fear':'恐慌', 'neutral':'中性',
+      'greed':'贪婪', 'extreme greed':'极度贪婪', 'extreme_greed':'极度贪婪'
+    };
+    return map[label.toLowerCase()] || label;
+  }
+
+  // 📌 Info tooltip helper
+  function infoTip(html){
+    return `<span class="tooltip-info-trigger">ⓘ<div class="tooltip-bubble-box">${html}</div></span>`;
+  }
+
+  const sfgEstTag = sfg.estimated ? ` <span class="g-badge estimated" style="font-size:9px;padding:2px 5px;">估算</span>` : '';
+  const cfgEstTag = (cfg.estimated || cfg.value === null) ? ` <span class="g-badge estimated" style="font-size:9px;padding:2px 5px;">估算</span>` : '';
+
+  // PC ratio display
+  const pcVal = (pcRatio !== null && pcRatio !== undefined) ? pcRatio.toFixed(2) : '—';
+  const pcCls = (pcRatio > 1.0) ? 'pct-up' : (pcRatio < 0.7 ? 'pct-down' : 'pct-neutral');
+  
+  // NAAIM display
+  const naaimVal = (naaim !== null && naaim !== undefined) ? naaim.toFixed(2)+'%' : '—';
+  const naaimCls = (naaim > 80) ? 'pct-down' : (naaim < 40 ? 'pct-up' : 'pct-neutral');
+
+  // Net High/Low
+  const nhl = sent.net_high_low || {};
+  const highs = nhl.highs || 0;
+  const lows = nhl.lows || 0;
+  const nlTotal = highs + lows || 1;
+
+  const sentHTML = `
+    <div class="gauge-row">
+      <div class="gauge-card" id="sfg-gauge-card">
+        <div class="g-label">股市贪婪恐慌
+          ${infoTip('<b>CNN Fear &amp; Greed 指数</b><br>来源：官方 API 实时数据<br><span class="label-hl-r">0–24</span> 极度恐慌<br><span class="label-hl-r">25–44</span> 恐慌<br>45–55 中性<br><span class="label-hl-g">56–75</span> 贪婪<br><span class="label-hl-g">76–100</span> 极度贪婪')}
+        </div>
+        <div class="g-value" id="sfg-val">${sfg.value !== undefined && sfg.value !== null ? sfg.value : '—'}</div>
+        <span class="g-badge ${fgBadgeClass(sfg.label)}${sfg.estimated?' estimated':''}" id="sfg-badge">${fgLabel(sfg.label)}${sfgEstTag}</span>
+      </div>
+      <div class="gauge-card" id="cfg-gauge-card">
+        <div class="g-label">加密货币恐慌
+          ${infoTip('<b>Crypto Fear &amp; Greed 指数</b><br>来源：alternative.me 官方 API<br><span class="label-hl-r">0–24</span> 极度恐慌<br><span class="label-hl-r">25–44</span> 恐慌<br>45–55 中性<br><span class="label-hl-g">56–75</span> 贪婪<br><span class="label-hl-g">76–100</span> 极度贪婪')}
+        </div>
+        <div class="g-value" id="cfg-val">${cfg.value !== null && cfg.value !== undefined ? cfg.value : '—'}</div>
+        <span class="g-badge ${fgBadgeClass(cfg.label)}${cfg.estimated?' estimated':''}" id="cfg-badge">${fgLabel(cfg.label)}${cfgEstTag}</span>
+      </div>
+    </div>
+
+    <div class="stat-line" id="vix-stat">
+      <span class="s-label">VIX 恐慌指数</span>
+      <div class="s-main">
+        <span class="s-value" id="vix-val">${vix.value !== undefined ? vix.value : '—'}</span>
+        <span class="s-change ${(vix.change_pct||0)>0?'pct-down':'pct-up'}" id="vix-chg">${vix.change_pct !== undefined ? (vix.change_pct > 0 ? '+' : '') + vix.change_pct.toFixed(2) + '%' : ''}</span>
+      </div>
+    </div>
+
+    <div class="stat-line" id="pc-stat">
+      <span class="s-label">5日 Put/Call Ratio
+        ${infoTip('<b>CBOE 5日均值 Put/Call Ratio</b><br>来源：CBOE 官方数据<br><span class="label-hl-r">&lt; 0.7</span> 过度乐观（卖出信号）<br>0.7–1.0 正常区间<br><span class="label-hl-g">&gt; 1.0</span> 过度悲观（买入机会）')}
+      </span>
+      <div class="s-main">
+        <span class="s-value ${pcCls}" id="pc-val">${pcVal}</span>
+        <span id="pc-src" style="font-size:10px;color:var(--ink-faint);font-family:var(--mono)">CBOE</span>
+      </div>
+    </div>
+
+    <div class="stat-line" id="naaim-stat">
+      <span class="s-label">NAAIM 机构仓位指数
+        ${infoTip('<b>NAAIM Exposure Number</b><br>来源：NAAIM 每周官方调查<br><span class="label-hl-r">&gt; 80%</span> 机构过度做多（警惕顶部）<br>40%–80% 正常区间<br><span class="label-hl-g">&lt; 40%</span> 机构过度悲观（底部机会）')}
+      </span>
+      <div class="s-main">
+        <span class="s-value ${naaimCls}" id="naaim-val">${naaimVal}</span>
+        <span id="naaim-src" style="font-size:10px;color:var(--ink-faint);font-family:var(--mono)">NAAIM.org</span>
+      </div>
+    </div>
+
+    <div class="nhl-block" id="nhl-block">
+      <div class="nhl-title-row">
+        <span>52周新高 / 新低 分布</span>
+        <span id="nhl-date-label" style="color:var(--ink-faint)"></span>
+      </div>
+      <div class="nhl-progress-track">
+        <div class="nhl-bar-high" id="nhl-bar-high" style="width:${Math.round(highs/nlTotal*100)}%"></div>
+        <div class="nhl-bar-low" id="nhl-bar-low" style="width:${Math.round(lows/nlTotal*100)}%"></div>
+      </div>
+      <div class="nhl-data-row">
+        <span class="pct-up" id="nhl-high-val">新高: ${highs}</span>
+        <span class="pct-down" id="nhl-low-val">新低: ${lows}</span>
+      </div>
+    </div>
+
+    <div class="est-footnote" id="sent-footnote">
+      * 标注"估算"的指标为本地基于 VIX 衍生估算值，非官方实时数据
+    </div>`;
+
+  const appHTML = `
+    <div class="grid-main">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-tag" style="background:var(--blue)"></div>
+          <h2>市场宽度矩阵</h2>
+          <span class="sub">成分股均线分布</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>指标</th>
+                ${theadCols}
+              </tr>
+            </thead>
+            <tbody>
+              ${tbodyRows}
+            </tbody>
+          </table>
+        </div>
+        ${russell_unavailable ? `<div class="note-block" style="margin:12px 20px 16px;"><span class="note-icon">⚠️</span><span>罗素2000 数据本次抓取失败（iShares 结构变动），已标记为不可用。其他指数数据正常。</span></div>` : ''}
+      </div>
+
+      <div class="row-split">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-tag" style="background:var(--green)"></div>
+            <h2>板块资金流向</h2>
+            <span class="sub">日涨跌幅排名</span>
+          </div>
+          <div class="flow-body">
+            ${flowRows}
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-tag" style="background:var(--purple)"></div>
+            <h2>相对强度排行 RS Table</h2>
+            <span class="sub">vs SPY · RS(5) / RS(21)</span>
+          </div>
+          <div class="table-scroll" style="max-height:420px;overflow-y:auto;">
+            <table style="min-width:0;">
+              <thead>
+                <tr>
+                  <th>ETF</th>
+                  <th>RS(5)</th>
+                  <th>RS(21)*</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rsTableRows}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-tag" style="background:var(--amber)"></div>
+            <h2>情绪与机构博弈</h2>
+            <span class="sub">多维度情绪仪表盘</span>
+          </div>
+          <div class="sent-body">
+            ${sentHTML}
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  document.getElementById('appRoot').innerHTML = appHTML;
+  document.getElementById('footerNote').textContent = `数据来源：yfinance · CBOE · alternative.me · CNN Money · NAAIM.org  ·  ${p.fetched_at ? '抓取时间 ' + p.fetched_at.slice(0,16).replace('T',' ') : ''}`;
+
+  // Inject macro slider data
+  if(p.macro_indicators){
+    const mi = p.macro_indicators;
+    function setSliderVal(id, val, boxId, threshold, invertColor){
+      const el = document.getElementById(id);
+      const box = document.getElementById(boxId);
+      if(!el || val === undefined) return;
+      el.textContent = val;
+      if(box){
+        const isOver = parseFloat(val) > threshold;
+        if(isOver){
+          box.classList.add('status-trigger-callback-high');
+        }
+      }
+    }
+    // SPY
+    document.getElementById('spy-ma-val').textContent = (mi.spy_ma > 0 ? '+' : '') + mi.spy_ma + '%';
+    document.getElementById('spy-days-val').textContent = mi.spy_days_pct + '% (' + mi.spy_days + '天)';
+    if(mi.spy_ma > 10) document.getElementById('spy-ma-box').classList.add('status-trigger-callback-high');
+    if(mi.spy_days_pct > 60) document.getElementById('spy-days-box').classList.add('status-trigger-callback-high');
+    // QQQ
+    document.getElementById('qqq-ma-val').textContent = (mi.qqq_ma > 0 ? '+' : '') + mi.qqq_ma + '%';
+    document.getElementById('qqq-days-val').textContent = mi.qqq_days_pct + '% (' + mi.qqq_days + '天)';
+    if(mi.qqq_ma > 10) document.getElementById('qqq-ma-box').classList.add('status-trigger-callback-high');
+    if(mi.qqq_days_pct > 60) document.getElementById('qqq-days-box').classList.add('status-trigger-callback-high');
+    // IWM
+    document.getElementById('iwm-ma-val').textContent = (mi.iwm_ma > 0 ? '+' : '') + mi.iwm_ma + '%';
+    document.getElementById('iwm-days-val').textContent = mi.iwm_days_pct + '% (' + mi.iwm_days + '天)';
+    if(mi.iwm_ma > 10) document.getElementById('iwm-ma-box').classList.add('status-trigger-callback-high');
+    if(mi.iwm_days_pct > 60) document.getElementById('iwm-days-box').classList.add('status-trigger-callback-high');
+    // RSP
+    document.getElementById('rsp-ma-val').textContent = (mi.rsp_ma > 0 ? '+' : '') + mi.rsp_ma + '%';
+    document.getElementById('rsp-days-val').textContent = mi.rsp_days_pct + '% (' + mi.rsp_days + '天)';
+    if(mi.rsp_ma > 10) document.getElementById('rsp-ma-box').classList.add('status-trigger-callback-high');
+    if(mi.rsp_days_pct > 60) document.getElementById('rsp-days-box').classList.add('status-trigger-callback-high');
+    // QQQE
+    if(mi.qqqe_ma !== undefined){
+      document.getElementById('qqqe-ma-val').textContent = (mi.qqqe_ma > 0 ? '+' : '') + mi.qqqe_ma + '%';
+      document.getElementById('qqqe-days-val').textContent = mi.qqqe_days_pct + '% (' + mi.qqqe_days + '天)';
+      if(mi.qqqe_ma > 10) document.getElementById('qqqe-ma-box').classList.add('status-trigger-callback-high');
+      if(mi.qqqe_days_pct > 60) document.getElementById('qqqe-days-box').classList.add('status-trigger-callback-high');
+    }
+  }
+
+  // Inject TradingView charts
+  injectTVCharts();
+}
+
+/* =====================================================================
+   MACRO ALERT THRESHOLDS
+   ===================================================================== */
+
+function evaluateMacroAlertThresholds(payload){
+  // All handled inside renderDashboard via class toggling
+}
+
+/* =====================================================================
+   NET HIGH/LOW PANEL
+   ===================================================================== */
+
+function injectNetHighLowPanelData(payload){
+  const nhl = (payload.sentiment || {}).net_high_low || {};
+  const highs = nhl.highs || 0;
+  const lows = nhl.lows || 0;
+  const el = document.getElementById('nhl-date-label');
+  if(el) el.textContent = payload.date || '';
+}
+
+/* =====================================================================
+   AI SA REPORT
+   ===================================================================== */
+
+function renderRealAISaReportData(payload){
+  const rpt = payload.ai_sa_report || {};
+  const map = {
+    'sa-q1-text': rpt.macro_verdict,
+    'sa-q2-text': rpt.breadth_verdict,
+    'sa-q3-text': rpt.sentiment_verdict,
+    'sa-q4-text': rpt.trading_plan,
+  };
+  for(const [id, text] of Object.entries(map)){
+    const el = document.getElementById(id);
+    if(el && text) el.textContent = text;
+  }
+}
+
+/* =====================================================================
+   📌 任务3: 实时官方渠道抓取 (Put/Call Ratio, NAAIM, Stock FG, Crypto FG)
+   - 股市 Fear & Greed: CNN Money 官方 API
+   - 加密货币 Fear & Greed: alternative.me 官方 API  
+   - Put/Call Ratio: CBOE 官方数据 (通过 CORS 代理或直接 JSON)
+   - NAAIM: naaim.org 官方公开数据
+   
+   注意：由于浏览器 CORS 限制，某些接口需要 CORS 代理。
+   如果官方 API 无法直连，将显示 JSON 数据中的值（由 Python 脚本抓取）。
+   ===================================================================== */
+
+async function fetchRealtimeOfficialChannels(){
+  // 1. Crypto Fear & Greed — alternative.me 直接支持 CORS
+  try{
+    const r = await fetch('https://api.alternative.me/fng/?limit=1', {cache:'no-store'});
+    if(r.ok){
+      const d = await r.json();
+      const item = d.data[0];
+      const val = parseInt(item.value);
+      const label = item.value_classification;
+      updateCryptoFG(val, label, false);
+    }
+  }catch(e){ /* keep JSON value */ }
+
+  // 2. Stock Fear & Greed — CNN Money API (CORS ok via public endpoint)
+  try{
+    const r = await fetch('https://production.dataviz.cnn.io/index/fearandgreed/graphdata', {cache:'no-store'});
+    if(r.ok){
+      const d = await r.json();
+      const score = Math.round(d.fear_and_greed?.score ?? d.fear_and_greed_historical?.data?.[0]?.x ?? -1);
+      if(score >= 0){
+        const label = fgScoreToLabel(score);
+        updateStockFG(score, label, false);
+      }
+    }
+  }catch(e){ /* keep JSON value */ }
+
+  // 3. Put/Call Ratio & NAAIM 无法从浏览器直接抓取（需服务端），
+  //    使用 Python 脚本抓取的 JSON 数据，标注数据源
+  const pcSrc = document.getElementById('pc-src');
+  const naaimSrc = document.getElementById('naaim-src');
+  if(pcSrc) pcSrc.textContent = 'CBOE (via script)';
+  if(naaimSrc) naaimSrc.textContent = 'NAAIM.org (via script)';
+}
+
+function fgScoreToLabel(score){
+  if(score <= 24) return 'Extreme Fear';
+  if(score <= 44) return 'Fear';
+  if(score <= 55) return 'Neutral';
+  if(score <= 75) return 'Greed';
+  return 'Extreme Greed';
+}
+
+function fgBadgeClassJS(label){
+  if(!label) return 'neutral';
+  const l = label.toLowerCase();
+  if(l.includes('extreme fear') || l.includes('extreme_fear')) return 'fear-extreme';
+  if(l.includes('fear')) return 'fear';
+  if(l.includes('extreme greed') || l.includes('extreme_greed')) return 'greed-extreme';
+  if(l.includes('greed')) return 'greed';
+  return 'neutral';
+}
+
+function fgLabelZh(label){
+  if(!label) return '—';
+  const map = {
+    'extreme fear':'极度恐慌','extreme_fear':'极度恐慌',
+    'fear':'恐慌','neutral':'中性',
+    'greed':'贪婪','extreme greed':'极度贪婪','extreme_greed':'极度贪婪'
+  };
+  return map[label.toLowerCase()] || label;
+}
+
+function updateCryptoFG(val, label, estimated){
+  const vEl = document.getElementById('cfg-val');
+  const bEl = document.getElementById('cfg-badge');
+  if(vEl) vEl.textContent = val;
+  if(bEl){
+    bEl.className = `g-badge ${fgBadgeClassJS(label)}${estimated?' estimated':''}`;
+    bEl.textContent = fgLabelZh(label) + (estimated ? ' *' : '');
+  }
+}
+
+function updateStockFG(val, label, estimated){
+  const vEl = document.getElementById('sfg-val');
+  const bEl = document.getElementById('sfg-badge');
+  if(vEl) vEl.textContent = val;
+  if(bEl){
+    bEl.className = `g-badge ${fgBadgeClassJS(label)}${estimated?' estimated':''}`;
+    bEl.textContent = fgLabelZh(label) + (estimated ? ' *' : '');
+  }
+}
+
+/* =====================================================================
+   TRADINGVIEW CHART INJECTION
+   ===================================================================== */
+
+function injectTVCharts(){
+  const charts = [
+    {id:'tv-chart-spy', symbol:'AMEX:SPY'},
+    {id:'tv-chart-qqq', symbol:'NASDAQ:QQQ'},
+    {id:'tv-chart-iwm', symbol:'AMEX:IWM'},
+    {id:'tv-chart-rsp', symbol:'AMEX:RSP'},
+    {id:'tv-chart-qqqe', symbol:'NASDAQ:QQQE'},
+  ];
+  charts.forEach(c => {
+    const el = document.getElementById(c.id);
+    if(!el) return;
+    el.innerHTML = '';
+    const iframe = document.createElement('iframe');
+    iframe.src = `https://www.tradingview.com/widgetembed/?frameElementId=${c.id}&symbol=${encodeURIComponent(c.symbol)}&interval=D&hidesidetoolbar=1&hidetoptoolbar=1&symboledit=0&saveimage=0&toolbarbg=0B0E14&theme=dark&style=1&timezone=America%2FNew_York&studies=[]&show_popup_button=0&locale=en&utm_source=localhost`;
+    iframe.style.cssText = 'width:100%;height:100%;border:none;';
+    iframe.setAttribute('allowtransparency', 'true');
+    el.appendChild(iframe);
+  });
+}
+
+/* =====================================================================
+   SLIDER NAV
+   ===================================================================== */
+
+(function initSlider(){
+  let current = 0;
+  const track = document.getElementById('sliderTrack');
+  const items = track ? track.querySelectorAll('.slider-item') : [];
+  const total = items.length;
+
+  function go(idx){
+    current = (idx + total) % total;
+    if(track) track.style.transform = `translateX(-${current * 100}%)`;
+  }
+
+  const prevBtn = document.getElementById('slidePrevBtn');
+  const nextBtn = document.getElementById('slideNextBtn');
+  if(prevBtn) prevBtn.addEventListener('click', () => go(current - 1));
+  if(nextBtn) nextBtn.addEventListener('click', () => go(current + 1));
+})();
+
+/* ===== BOOT ===== */
+loadDashboard();
+</script>
+</body>
+</html>
