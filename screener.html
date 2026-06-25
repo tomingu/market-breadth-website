@@ -257,13 +257,13 @@
 
     <div class="tab-bar" id="tabBar">
       <button class="tab-btn active" data-tab="spring" style="--tab-accent:var(--blue)">
-        春哥选股器 <span class="tab-count" id="countSpring">—</span>
+        选股器选股器 <span class="tab-count" id="countSpring">—</span>
       </button>
       <button class="tab-btn" data-tab="goodrs" style="--tab-accent:var(--green)">
         Good RS <span class="tab-count" id="countGoodrs">—</span>
       </button>
       <button class="tab-btn" data-tab="intersection" style="--tab-accent:var(--purple)">
-        交集 (春哥 ∩ Good RS) <span class="tab-count" id="countIntersection">—</span>
+        交集 (选股器 ∩ Good RS) <span class="tab-count" id="countIntersection">—</span>
       </button>
     </div>
 
@@ -290,7 +290,7 @@
     <div class="panel">
       <div class="panel-head">
         <div class="panel-tag" id="panelTag" style="background:var(--blue)"></div>
-        <h2 id="panelTitle">春哥选股器</h2>
+        <h2 id="panelTitle">选股器选股器</h2>
         <span class="sub" id="panelSub">点击股票名称查看图表</span>
       </div>
       <div class="table-scroll" id="tableScroll">
@@ -300,7 +300,7 @@
 
   </div>
 
-  <footer id="footerNote">数据来源：TradingView Screener API（春哥选股器基本面+技术面） · function.py 240R 突破系统（Good RS） · yfinance（历史K线）</footer>
+  <footer id="footerNote">数据来源：TradingView Screener API（选股器选股器基本面+技术面） · function.py 240R 突破系统（Good RS） · yfinance（历史K线）</footer>
 
   <!-- Chart Modal -->
   <div class="chart-overlay" id="chartOverlay">
@@ -338,9 +338,9 @@ const STATE = {
 };
 
 const TAB_META = {
-  spring:       { title: '春哥选股器', accent: 'var(--blue)',   file: 'data/screener_spring.json' },
+  spring:       { title: '选股器选股器', accent: 'var(--blue)',   file: 'data/screener_spring.json' },
   goodrs:       { title: 'Good RS',     accent: 'var(--green)',  file: 'data/screener_goodrs.json' },
-  intersection: { title: '交集 (春哥 ∩ Good RS)', accent: 'var(--purple)', file: 'data/screener_intersection.json' },
+  intersection: { title: '交集 (选股器 ∩ Good RS)', accent: 'var(--purple)', file: 'data/screener_intersection.json' },
 };
 
 /* =====================================================================
