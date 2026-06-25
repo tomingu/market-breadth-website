@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>选股器 · Screener</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#0B0E14;
+    --panel:#141925;
+    --panel-line:#232A3A;
+    --ink:#E8EAED;
+    --ink-dim:#7C8595;
+    --ink-faint:#4A5266;
+    --red:#EF5350;
+    --red-dim:#7A3A3A;
+    --green:#26A69A;
+    --green-dim:#2E5C56;
+    --amber:#D4A24C;
+    --amber-glow:rgba(212,162,76,0.12);
+    --blue:#5B8DEF;
+    --purple:#A78BFA;
+    --pink:#EC6FAD;
+    --mono:'JetBrains Mono',monospace;
+    --sans:'Inter',sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    background:var(--void);
+    color:var(--ink);
+    font-family:var(--sans);
+    line-height:1.5;
+    min-height:100vh;
+    padding-bottom:60px;
+  }
+  a{color:inherit;}
+
+  .topstrip{
+    border-bottom:1px solid var(--panel-line);
+    background:linear-gradient(180deg, rgba(20,25,37,0.6), transparent);
+    padding:18px 28px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:12px;
+    position:sticky;
+    top:0;
+    backdrop-filter:blur(10px);
+    z-index:50;
+  }
+  .brand{display:flex;align-items:center;gap:10px;}
+  .brand-mark{width:10px;height:10px;border-radius:2px;background:var(--purple);box-shadow:0 0 12px var(--purple);flex-shrink:0;}
+  .brand-text h1{font-size:15px;font-weight:700;letter-spacing:0.02em;}
+  .brand-text p{font-size:11px;color:var(--ink-dim);font-family:var(--mono);letter-spacing:0.03em;}
+  .back-link{
+    font-family:var(--mono);font-size:12px;color:var(--ink-dim);
+    border:1px solid var(--panel-line);padding:8px 14px;border-radius:6px;
+    background:var(--panel);text-decoration:none;display:flex;align-items:center;gap:6px;
+  }
+  .back-link:hover{color:var(--ink);border-color:var(--blue);}
+
+  .wrap{max-width:1500px;margin:0 auto;padding:0 28px;}
+
+  /* ===== API status banner ===== */
+  .api-banner{
+    margin:16px 0 0;padding:12px 16px;border-radius:8px;
+    font-family:var(--mono);font-size:12px;display:none;align-items:center;gap:10px;
+  }
+  .api-banner.show{display:flex;}
+  .api-banner.ok{background:rgba(38,166,154,0.08);border:1px solid rgba(38,166,154,0.3);color:#7FD8CD;}
+  .api-banner.down{background:rgba(239,83,80,0.08);border:1px solid rgba(239,83,80,0.3);color:#F0B8B6;}
+  .api-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+  .api-banner.ok .api-dot{background:var(--green);}
+  .api-banner.down .api-dot{background:var(--red);}
+
+  /* ===== Tabs ===== */
+  .tab-bar{
+    display:flex;gap:8px;margin-top:20px;border-bottom:1px solid var(--panel-line);
+    overflow-x:auto;
+  }
+  .tab-btn{
+    font-family:var(--sans);font-size:13.5px;font-weight:600;
+    color:var(--ink-dim);background:none;border:none;
+    padding:12px 18px;cursor:pointer;position:relative;white-space:nowrap;
+    display:flex;align-items:center;gap:8px;
+    transition:color 0.15s;
+  }
+  .tab-btn:hover{color:var(--ink);}
+  .tab-btn.active{color:var(--ink);}
+  .tab-btn.active::after{
+    content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;
+    background:var(--tab-accent, var(--blue));border-radius:2px 2px 0 0;
+  }
+  .tab-count{
+    font-family:var(--mono);font-size:10.5px;font-weight:700;
+    background:var(--panel-line);color:var(--ink-dim);
+    padding:1px 7px;border-radius:10px;
+  }
+  .tab-btn.active .tab-count{background:var(--tab-accent, var(--blue));color:var(--void);}
+
+  /* ===== Search row ===== */
+  .search-row{
+    display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px;
+  }
+  @media (max-width:900px){.search-row{grid-template-columns:1fr;}}
+  .search-card{
+    background:var(--panel);border:1px solid var(--panel-line);border-radius:10px;
+    padding:16px 18px;
+  }
+  .search-card h3{font-size:12.5px;font-weight:700;color:var(--ink-dim);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.03em;}
+  .search-input-row{display:flex;gap:8px;}
+  .search-input{
+    flex:1;background:var(--void);border:1px solid var(--panel-line);border-radius:6px;
+    padding:10px 12px;color:var(--ink);font-family:var(--mono);font-size:13px;
+    text-transform:uppercase;
+  }
+  .search-input:focus{outline:none;border-color:var(--blue);}
+  .search-btn{
+    background:var(--blue);color:var(--void);border:none;border-radius:6px;
+    padding:10px 18px;font-weight:700;font-size:13px;cursor:pointer;font-family:var(--sans);
+    transition:opacity 0.15s;
+  }
+  .search-btn:hover{opacity:0.85;}
+  .search-btn:disabled{opacity:0.5;cursor:not-allowed;}
+  .search-result{
+    margin-top:12px;font-family:var(--mono);font-size:12.5px;
+    border-radius:6px;padding:10px 12px;display:none;
+  }
+  .search-result.show{display:block;}
+  .search-result.found{background:rgba(38,166,154,0.08);border:1px solid rgba(38,166,154,0.3);color:#9EE6DA;}
+  .search-result.notfound{background:rgba(239,83,80,0.08);border:1px solid rgba(239,83,80,0.3);color:#F0B8B6;}
+  .search-result.loading{background:rgba(124,133,149,0.08);border:1px solid var(--panel-line);color:var(--ink-dim);}
+
+  /* ===== Panel / Table ===== */
+  .panel{
+    background:var(--panel);border:1px solid var(--panel-line);border-radius:10px;
+    overflow:hidden;margin-top:20px;
+  }
+  .panel-head{
+    display:flex;align-items:center;gap:10px;padding:16px 20px;
+    border-bottom:1px solid var(--panel-line);
+  }
+  .panel-tag{width:3px;height:16px;border-radius:1px;flex-shrink:0;}
+  .panel-head h2{font-size:14px;font-weight:700;letter-spacing:0.01em;}
+  .panel-head .sub{font-size:11px;color:var(--ink-faint);font-family:var(--mono);margin-left:auto;}
+
+  .table-scroll{overflow-x:auto;max-height:560px;overflow-y:auto;}
+  table{width:100%;border-collapse:collapse;min-width:680px;}
+  thead th{
+    text-align:left;font-size:11px;font-weight:600;text-transform:uppercase;
+    letter-spacing:0.04em;color:var(--ink-dim);padding:10px 18px;
+    border-bottom:1px solid var(--panel-line);white-space:nowrap;
+    background:var(--panel);position:sticky;top:0;
+  }
+  tbody td{
+    padding:11px 18px;font-size:13px;border-bottom:1px solid var(--panel-line);
+    font-family:var(--mono);white-space:nowrap;
+  }
+  tbody td.label-cell{font-family:var(--sans);color:var(--ink);font-weight:600;white-space:normal;cursor:pointer;}
+  tbody td.label-cell:hover{color:var(--blue);}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:nth-child(even){background:rgba(255,255,255,0.015);}
+  tbody tr:hover{background:rgba(91,141,239,0.05);}
+  .pct-up{color:var(--green);}
+  .pct-down{color:var(--red);}
+  .pct-neutral{color:var(--ink-dim);}
+  .score-badge{
+    font-family:var(--mono);font-weight:700;font-size:12px;
+    padding:2px 8px;border-radius:4px;display:inline-block;
+  }
+  .score-badge.high{background:rgba(38,166,154,0.15);color:var(--green);}
+  .score-badge.mid{background:rgba(212,162,76,0.15);color:var(--amber);}
+  .score-badge.low{background:rgba(239,83,80,0.12);color:var(--red);}
+
+  .empty-state, .loading-state{
+    padding:60px 20px;text-align:center;color:var(--ink-faint);font-family:var(--mono);font-size:12.5px;
+  }
+  .spinner{
+    width:20px;height:20px;border-radius:50%;border:2px solid var(--panel-line);
+    border-top-color:var(--blue);margin:0 auto 12px;animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* ===== Chart modal ===== */
+  .chart-overlay{
+    position:fixed;inset:0;background:rgba(5,7,11,0.75);backdrop-filter:blur(4px);
+    display:none;align-items:center;justify-content:center;z-index:200;padding:20px;
+  }
+  .chart-overlay.show{display:flex;}
+  .chart-modal{
+    background:var(--panel);border:1px solid var(--panel-line);border-radius:12px;
+    max-width:980px;width:100%;max-height:92vh;overflow-y:auto;
+    box-shadow:0 20px 60px rgba(0,0,0,0.5);
+  }
+  .chart-modal-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:18px 22px;border-bottom:1px solid var(--panel-line);
+  }
+  .chart-modal-head h3{font-size:16px;font-weight:700;font-family:var(--mono);}
+  .chart-modal-head .close-btn{
+    background:none;border:1px solid var(--panel-line);color:var(--ink-dim);
+    width:30px;height:30px;border-radius:6px;cursor:pointer;font-size:15px;
+  }
+  .chart-modal-head .close-btn:hover{color:var(--ink);border-color:var(--red);}
+  .chart-modal-body{padding:20px 22px;}
+  .chart-legend{
+    display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;
+    color:var(--ink-dim);margin-bottom:10px;
+  }
+  .chart-legend span{display:flex;align-items:center;gap:5px;}
+  .legend-swatch{width:10px;height:3px;border-radius:2px;display:inline-block;}
+  .score-detail-grid{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:10px;margin-top:16px;
+  }
+  .score-detail-card{
+    background:rgba(0,0,0,0.18);border:1px solid var(--panel-line);border-radius:8px;
+    padding:12px 14px;
+  }
+  .score-detail-card .sd-label{font-size:10.5px;color:var(--ink-dim);margin-bottom:4px;}
+  .score-detail-card .sd-value{font-family:var(--mono);font-size:16px;font-weight:700;}
+
+  footer{
+    max-width:1500px;margin:30px auto 0;padding:0 28px;
+    font-family:var(--mono);font-size:10.5px;color:var(--ink-faint);text-align:center;
+  }
+
+  @media (max-width:640px){
+    .topstrip{padding:14px 16px;}
+    .wrap{padding:0 16px;}
+  }
+</style>
+</head>
+<body>
+
+  <div class="topstrip">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">
+        <h1>选股器</h1>
+        <p>STOCK SCREENER</p>
+      </div>
+    </div>
+    <a href="index.html" class="back-link">← 返回市寬观测站</a>
+  </div>
+
+  <div class="wrap">
+
+    <div class="api-banner" id="apiBanner">
+      <div class="api-dot"></div>
+      <span id="apiBannerText"></span>
+    </div>
+
+    <div class="tab-bar" id="tabBar">
+      <button class="tab-btn active" data-tab="spring" style="--tab-accent:var(--blue)">
+        春哥选股器 <span class="tab-count" id="countSpring">—</span>
+      </button>
+      <button class="tab-btn" data-tab="goodrs" style="--tab-accent:var(--green)">
+        Good RS <span class="tab-count" id="countGoodrs">—</span>
+      </button>
+      <button class="tab-btn" data-tab="intersection" style="--tab-accent:var(--purple)">
+        交集 (春哥 ∩ Good RS) <span class="tab-count" id="countIntersection">—</span>
+      </button>
+    </div>
+
+    <div class="search-row">
+      <div class="search-card">
+        <h3>🔍 名单内查询 — 该股票是否合格？</h3>
+        <div class="search-input-row">
+          <input type="text" class="search-input" id="listSearchInput" placeholder="输入代码，例如 NVDA">
+          <button class="search-btn" id="listSearchBtn">查询</button>
+        </div>
+        <div class="search-result" id="listSearchResult"></div>
+      </div>
+
+      <div class="search-card">
+        <h3>⚡ 实时计算 — 任意股票 Good RS 评分</h3>
+        <div class="search-input-row">
+          <input type="text" class="search-input" id="liveSearchInput" placeholder="输入代码，例如 PLTR">
+          <button class="search-btn" id="liveSearchBtn">实时算分</button>
+        </div>
+        <div class="search-result" id="liveSearchResult"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-tag" id="panelTag" style="background:var(--blue)"></div>
+        <h2 id="panelTitle">春哥选股器</h2>
+        <span class="sub" id="panelSub">点击股票名称查看图表</span>
+      </div>
+      <div class="table-scroll" id="tableScroll">
+        <div class="loading-state"><div class="spinner"></div>正在读取选股结果...</div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer id="footerNote">数据来源：TradingView Screener API（春哥选股器基本面+技术面） · function.py 240R 突破系统（Good RS） · yfinance（历史K线）</footer>
+
+  <!-- Chart Modal -->
+  <div class="chart-overlay" id="chartOverlay">
+    <div class="chart-modal">
+      <div class="chart-modal-head">
+        <h3 id="chartModalTitle">—</h3>
+        <button class="close-btn" id="chartCloseBtn">✕</button>
+      </div>
+      <div class="chart-modal-body">
+        <div class="chart-legend">
+          <span><span class="legend-swatch" style="background:var(--ink)"></span>价格</span>
+          <span><span class="legend-swatch" style="background:#F0C419"></span>MA5</span>
+          <span><span class="legend-swatch" style="background:var(--amber)"></span>MA10</span>
+          <span><span class="legend-swatch" style="background:var(--green)"></span>MA20</span>
+          <span><span class="legend-swatch" style="background:var(--blue)"></span>MA50</span>
+          <span><span class="legend-swatch" style="background:var(--red)"></span>MA200</span>
+          <span><span class="legend-swatch" style="background:var(--purple)"></span>RS Line</span>
+        </div>
+        <canvas id="priceCanvas" width="900" height="320" style="width:100%;height:320px;display:block;"></canvas>
+        <canvas id="rsCanvas" width="900" height="120" style="width:100%;height:120px;display:block;margin-top:6px;"></canvas>
+        <div class="score-detail-grid" id="scoreDetailGrid"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* =====================================================================
+   CONFIG
+   ===================================================================== */
+const API_BASE = 'http://localhost:8001';  // api_server.py 监听地址
+
+const STATE = {
+  data: { spring: null, goodrs: null, intersection: null },
+  activeTab: 'spring',
+};
+
+const TAB_META = {
+  spring:       { title: '春哥选股器', accent: 'var(--blue)',   file: 'data/screener_spring.json' },
+  goodrs:       { title: 'Good RS',     accent: 'var(--green)',  file: 'data/screener_goodrs.json' },
+  intersection: { title: '交集 (春哥 ∩ Good RS)', accent: 'var(--purple)', file: 'data/screener_intersection.json' },
+};
+
+/* =====================================================================
+   LOAD STATIC SCREENER RESULTS
+   ===================================================================== */
+async function fetchJSON(path){
+  const res = await fetch(path, {cache:'no-store'});
+  if(!res.ok) throw new Error(`HTTP ${res.status} for ${path}`);
+  return res.json();
+}
+
+async function loadAllScreenerData(){
+  for(const key of Object.keys(TAB_META)){
+    try{
+      STATE.data[key] = await fetchJSON(TAB_META[key].file);
+    }catch(e){
+      STATE.data[key] = { error: true, message: e.message, results: [] };
+    }
+  }
+  updateTabCounts();
+  renderActiveTab();
+}
+
+function updateTabCounts(){
+  document.getElementById('countSpring').textContent = STATE.data.spring?.count ?? (STATE.data.spring?.results?.length ?? '—');
+  document.getElementById('countGoodrs').textContent = STATE.data.goodrs?.count ?? (STATE.data.goodrs?.results?.length ?? '—');
+  document.getElementById('countIntersection').textContent = STATE.data.intersection?.count ?? (STATE.data.intersection?.results?.length ?? '—');
+}
+
+/* =====================================================================
+   TAB SWITCHING
+   ===================================================================== */
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    STATE.activeTab = btn.dataset.tab;
+    renderActiveTab();
+  });
+});
+
+function scoreBadgeClass(score){
+  if(score === undefined || score === null) return '';
+  if(score >= 80) return 'high';
+  if(score >= 50) return 'mid';
+  return 'low';
+}
+
+function fmtMoney(n){
+  if(n === null || n === undefined) return '-';
+  if(n >= 1e9) return '$' + (n/1e9).toFixed(2) + 'B';
+  if(n >= 1e6) return '$' + (n/1e6).toFixed(1) + 'M';
+  return '$' + n.toLocaleString();
+}
+
+function fmtVol(n){
+  if(n === null || n === undefined) return '-';
+  if(n >= 1e6) return (n/1e6).toFixed(2) + 'M';
+  if(n >= 1e3) return (n/1e3).toFixed(0) + 'K';
+  return n.toLocaleString();
+}
+
+function renderActiveTab(){
+  const tab = STATE.activeTab;
+  const meta = TAB_META[tab];
+  const bundle = STATE.data[tab];
+
+  document.getElementById('panelTag').style.background = meta.accent;
+  document.getElementById('panelTitle').textContent = meta.title;
+
+  const scroll = document.getElementById('tableScroll');
+
+  if(!bundle || bundle.error){
+    document.getElementById('panelSub').textContent = '数据未找到';
+    scroll.innerHTML = `<div class="empty-state">
+      未找到 <code>${meta.file}</code><br>
+      请先在终端运行：<code>python update_screener.py</code> 生成选股数据，然后刷新页面。
+    </div>`;
+    return;
+  }
+
+  const results = bundle.results || [];
+  document.getElementById('panelSub').textContent =
+    `共 ${results.length} 支 · 数据日期 ${bundle.date || '—'} · 点击股票名称查看图表`;
+
+  if(results.length === 0){
+    scroll.innerHTML = `<div class="empty-state">本次扫描没有符合条件的股票</div>`;
+    return;
+  }
+
+  if(tab === 'spring'){
+    scroll.innerHTML = renderSpringTable(results);
+  } else if(tab === 'goodrs'){
+    scroll.innerHTML = renderGoodRsTable(results);
+  } else {
+    scroll.innerHTML = renderIntersectionTable(results);
+  }
+
+  attachRowClickHandlers();
+}
+
+function renderSpringTable(rows){
+  const body = rows.map(r => `
+    <tr data-ticker="${r.ticker}">
+      <td class="label-cell">${r.ticker}</td>
+      <td>${r.sector || '-'}</td>
+      <td>$${(r.price ?? 0).toFixed(2)}</td>
+      <td>${fmtMoney(r.market_cap)}</td>
+      <td>${r.sma50 ? '$'+r.sma50.toFixed(2) : '-'}</td>
+      <td>${r.sma200 ? '$'+r.sma200.toFixed(2) : '-'}</td>
+      <td>${fmtVol(r.avg_volume_30d)}</td>
+      <td class="${(r.eps_growth ?? 0) >= 0 ? 'pct-up' : 'pct-down'}">${r.eps_growth !== null && r.eps_growth !== undefined ? (r.eps_growth*100).toFixed(1)+'%' : '-'}</td>
+    </tr>`).join('');
+  return `<table>
+    <thead><tr>
+      <th>代码</th><th>板块</th><th>价格</th><th>市值</th>
+      <th>SMA50</th><th>SMA200</th><th>30日均量</th><th>EPS同比</th>
+    </tr></thead>
+    <tbody>${body}</tbody>
+  </table>`;
+}
+
+function renderGoodRsTable(rows){
+  const body = rows.map(r => `
+    <tr data-ticker="${r.ticker}">
+      <td class="label-cell">${r.ticker}</td>
+      <td><span class="score-badge ${scoreBadgeClass(r.total_score)}">${r.total_score}</span></td>
+      <td>${r.metrics?.distance_from_52w_high ?? '-'}</td>
+      <td>${r.metrics?.ma_lead_days ?? '-'} 天</td>
+      <td>${r.metrics?.anti_drop_probability ?? '-'}</td>
+      <td>${r.action || '-'}</td>
+    </tr>`).join('');
+  return `<table>
+    <thead><tr>
+      <th>代码</th><th>总分</th><th>距52周高点</th><th>均线领先天数</th><th>逆势抗跌率</th><th>结论</th>
+    </tr></thead>
+    <tbody>${body}</tbody>
+  </table>`;
+}
+
+function renderIntersectionTable(rows){
+  const body = rows.map(r => `
+    <tr data-ticker="${r.ticker}">
+      <td class="label-cell">${r.ticker}</td>
+      <td>${r.sector || '-'}</td>
+      <td>$${(r.price ?? 0).toFixed(2)}</td>
+      <td>${fmtMoney(r.market_cap)}</td>
+      <td><span class="score-badge ${scoreBadgeClass(r.good_rs_total_score)}">${r.good_rs_total_score ?? '-'}</span></td>
+      <td>${r.good_rs_action || '-'}</td>
+    </tr>`).join('');
+  return `<table>
+    <thead><tr>
+      <th>代码</th><th>板块</th><th>价格</th><th>市值</th><th>Good RS 总分</th><th>结论</th>
+    </tr></thead>
+    <tbody>${body}</tbody>
+  </table>`;
+}
+
+function attachRowClickHandlers(){
+  document.querySelectorAll('#tableScroll tbody tr').forEach(tr => {
+    tr.querySelector('.label-cell').addEventListener('click', () => {
+      const ticker = tr.dataset.ticker;
+      openChartModal(ticker);
+    });
+  });
+}
+
+/* =====================================================================
+   SEARCH BAR #1 — 名单内查询
+   ===================================================================== */
+document.getElementById('listSearchBtn').addEventListener('click', doListSearch);
+document.getElementById('listSearchInput').addEventListener('keydown', e => {
+  if(e.key === 'Enter') doListSearch();
+});
+
+function doListSearch(){
+  const input = document.getElementById('listSearchInput');
+  const resultEl = document.getElementById('listSearchResult');
+  const ticker = input.value.trim().toUpperCase();
+  if(!ticker){ return; }
+
+  const foundIn = [];
+  for(const key of Object.keys(TAB_META)){
+    const results = STATE.data[key]?.results || [];
+    if(results.some(r => r.ticker === ticker)) foundIn.push(TAB_META[key].title);
+  }
+
+  resultEl.classList.add('show');
+  if(foundIn.length > 0){
+    resultEl.className = 'search-result show found';
+    resultEl.innerHTML = `✅ <b>${ticker}</b> 在以下名单中合格：<br>${foundIn.map(t => '• '+t).join('<br>')}`;
+  } else {
+    resultEl.className = 'search-result show notfound';
+    resultEl.innerHTML = `❌ <b>${ticker}</b> 不在任何已扫描的合格名单中。<br>可以用右侧「实时计算」查看它的 Good RS 分数。`;
+  }
+}
+
+/* =====================================================================
+   SEARCH BAR #2 — 实时计算 (调用 api_server.py)
+   ===================================================================== */
+document.getElementById('liveSearchBtn').addEventListener('click', doLiveSearch);
+document.getElementById('liveSearchInput').addEventListener('keydown', e => {
+  if(e.key === 'Enter') doLiveSearch();
+});
+
+async function doLiveSearch(){
+  const input = document.getElementById('liveSearchInput');
+  const resultEl = document.getElementById('liveSearchResult');
+  const btn = document.getElementById('liveSearchBtn');
+  const ticker = input.value.trim().toUpperCase();
+  if(!ticker){ return; }
+
+  resultEl.className = 'search-result show loading';
+  resultEl.innerHTML = `⏳ 正在抓取 ${ticker} 的历史数据并计算评分...`;
+  btn.disabled = true;
+
+  try{
+    const res = await fetch(`${API_BASE}/api/score?ticker=${encodeURIComponent(ticker)}`);
+    const data = await res.json();
+    if(!res.ok){
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    const gr = data.good_rs;
+    const cls = gr.passes_good_rs ? 'found' : 'notfound';
+    resultEl.className = `search-result show ${cls}`;
+    resultEl.innerHTML = `
+      <b>${data.ticker}</b> Good RS 总分：<span class="score-badge ${scoreBadgeClass(gr.total_score)}">${gr.total_score}</span><br>
+      ${gr.action}<br>
+      <span style="color:var(--ink-faint);font-size:11px;">点击此处查看完整图表与拆解分数</span>
+    `;
+    resultEl.style.cursor = 'pointer';
+    resultEl.onclick = () => openChartModal(ticker, data);
+  }catch(e){
+    resultEl.className = 'search-result show notfound';
+    resultEl.innerHTML = `⚠️ 查询失败：${e.message}<br><span style="font-size:11px;color:var(--ink-faint)">请确认 api_server.py 已在本地运行 (python api_server.py)</span>`;
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+/* =====================================================================
+   API HEALTH CHECK
+   ===================================================================== */
+async function checkApiHealth(){
+  const banner = document.getElementById('apiBanner');
+  const text = document.getElementById('apiBannerText');
+  try{
+    const res = await fetch(`${API_BASE}/api/health`, {cache:'no-store'});
+    if(!res.ok) throw new Error('not ok');
+    banner.className = 'api-banner show ok';
+    text.innerHTML = `实时算分服务已连接 (${API_BASE})`;
+  }catch(e){
+    banner.className = 'api-banner show down';
+    text.innerHTML = `实时算分服务未连接 — 请在终端运行 <code>python api_server.py</code> 后刷新页面（不影响名单浏览与名单内查询）`;
+  }
+}
+
+/* =====================================================================
+   CHART MODAL — 自绘 Canvas 图表
+   SPY/基准 + 个股 + MA5/10/20/50/200 + RS Line (蓝/粉重叠区域)
+   ===================================================================== */
+const chartOverlay = document.getElementById('chartOverlay');
+document.getElementById('chartCloseBtn').addEventListener('click', closeChartModal);
+chartOverlay.addEventListener('click', e => { if(e.target === chartOverlay) closeChartModal(); });
+
+function closeChartModal(){
+  chartOverlay.classList.remove('show');
+}
+
+async function openChartModal(ticker, preloadedData){
+  document.getElementById('chartModalTitle').textContent = `${ticker} — 价格 / 均线 / 相对强度`;
+  chartOverlay.classList.add('show');
+  document.getElementById('scoreDetailGrid').innerHTML = '<div class="loading-state" style="grid-column:1/-1;"><div class="spinner"></div>正在加载图表数据...</div>';
+
+  let data = preloadedData;
+  if(!data){
+    try{
+      const res = await fetch(`${API_BASE}/api/score?ticker=${encodeURIComponent(ticker)}`);
+      data = await res.json();
+      if(!res.ok) throw new Error(data.error || 'fetch failed');
+    }catch(e){
+      document.getElementById('scoreDetailGrid').innerHTML =
+        `<div class="empty-state" style="grid-column:1/-1;">⚠️ 无法加载图表：${e.message}<br>请确认 api_server.py 正在本地运行。</div>`;
+      return;
+    }
+  }
+
+  drawCharts(data.chart);
+  renderScoreDetail(data);
+}
+
+function renderScoreDetail(data){
+  const gr = data.good_rs;
+  const rsP = data.rs_periods;
+  const grid = document.getElementById('scoreDetailGrid');
+  const cards = [
+    { label: 'Good RS 总分', value: gr.total_score },
+    { label: 'Stage 2 趋势分', value: gr.score_breakdown.stage2_score + ' / 20' },
+    { label: '52周高位分', value: gr.score_breakdown.dist_52w_score + ' / 20' },
+    { label: '均线领先分', value: gr.score_breakdown.ma_reclaim_score + ' / 30' },
+    { label: '逆势抗跌分', value: gr.score_breakdown.anti_drop_score + ' / 30' },
+    { label: 'RS(5)', value: (rsP.rs_5 !== null ? (rsP.rs_5>=0?'+':'')+rsP.rs_5.toFixed(2)+'%' : '-') },
+    { label: 'RS(21)', value: (rsP.rs_21 !== null ? (rsP.rs_21>=0?'+':'')+rsP.rs_21.toFixed(2)+'%' : '-') },
+    { label: '结论', value: gr.action },
+  ];
+  grid.innerHTML = cards.map(c => `
+    <div class="score-detail-card">
+      <div class="sd-label">${c.label}</div>
+      <div class="sd-value">${c.value}</div>
+    </div>`).join('');
+}
+
+function drawCharts(chart){
+  drawPriceChart(chart);
+  drawRsChart(chart);
+}
+
+function setupCanvas(canvas){
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const w = rect.width || canvas.width;
+  const h = parseInt(canvas.style.height) || canvas.height;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  return { ctx, w, h };
+}
+
+function niceMinMax(values){
+  const valid = values.filter(v => v !== null && v !== undefined && !isNaN(v));
+  if(valid.length === 0) return [0, 1];
+  let min = Math.min(...valid), max = Math.max(...valid);
+  const pad = (max - min) * 0.08 || max * 0.05 || 1;
+  return [min - pad, max + pad];
+}
+
+function drawLine(ctx, values, w, h, min, max, color, lineWidth){
+  lineWidth = lineWidth || 1.5;
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  let started = false;
+  const n = values.length;
+  for(let i = 0; i < n; i++){
+    const v = values[i];
+    if(v === null || v === undefined || isNaN(v)){ started = false; continue; }
+    const x = (i / (n - 1)) * w;
+    const y = h - ((v - min) / (max - min)) * h;
+    if(!started){ ctx.moveTo(x, y); started = true; }
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+function drawPriceChart(chart){
+  const canvas = document.getElementById('priceCanvas');
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for(let i = 0; i <= 4; i++){
+    const y = (h / 4) * i;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  const allVals = [
+    ...chart.stock_close, ...chart.ma5, ...chart.ma10,
+    ...chart.ma20, ...chart.ma50, ...chart.ma200,
+  ];
+  const mm = niceMinMax(allVals);
+  const min = mm[0], max = mm[1];
+
+  drawLine(ctx, chart.ma200, w, h, min, max, 'rgba(239,83,80,0.55)', 1.2);
+  drawLine(ctx, chart.ma50, w, h, min, max, 'rgba(91,141,239,0.65)', 1.2);
+  drawLine(ctx, chart.ma20, w, h, min, max, 'rgba(38,166,154,0.7)', 1.2);
+  drawLine(ctx, chart.ma10, w, h, min, max, 'rgba(212,162,76,0.6)', 1);
+  drawLine(ctx, chart.ma5, w, h, min, max, 'rgba(240,196,25,0.5)', 1);
+  drawLine(ctx, chart.stock_close, w, h, min, max, '#E8EAED', 1.8);
+
+  const reversed = chart.stock_close.slice().reverse();
+  let lastVal;
+  for(const v of reversed){ if(v !== null && v !== undefined){ lastVal = v; break; } }
+  if(lastVal !== undefined){
+    ctx.fillStyle = '#E8EAED';
+    ctx.font = '600 11px JetBrains Mono, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('$' + lastVal.toFixed(2), w - 6, 14);
+  }
+}
+
+function drawRsChart(chart){
+  const canvas = document.getElementById('rsCanvas');
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const rsVals = chart.rs_line.filter(v => v !== null && v !== undefined);
+  if(rsVals.length === 0) return;
+  const mm = niceMinMax(chart.rs_line);
+  const min = mm[0], max = mm[1];
+
+  const rsMA = movingAverage(chart.rs_line, 20);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  const zeroY = h / 2;
+  ctx.beginPath(); ctx.moveTo(0, zeroY); ctx.lineTo(w, zeroY); ctx.stroke();
+
+  const n = chart.rs_line.length;
+  for(let i = 0; i < n - 1; i++){
+    const v0 = chart.rs_line[i], v1 = chart.rs_line[i+1];
+    const m0 = rsMA[i], m1 = rsMA[i+1];
+    if(v0 == null || v1 == null || m0 == null || m1 == null) continue;
+    const x0 = (i / (n-1)) * w, x1 = ((i+1) / (n-1)) * w;
+    const y0 = h - ((v0 - min) / (max - min)) * h;
+    const y1 = h - ((v1 - min) / (max - min)) * h;
+    const my0 = h - ((m0 - min) / (max - min)) * h;
+    const my1 = h - ((m1 - min) / (max - min)) * h;
+    const isAbove = v0 >= m0;
+    ctx.fillStyle = isAbove ? 'rgba(91,141,239,0.35)' : 'rgba(236,111,173,0.35)';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x1, my1); ctx.lineTo(x0, my0);
+    ctx.closePath(); ctx.fill();
+  }
+
+  drawLine(ctx, rsMA, w, h, min, max, 'rgba(124,133,149,0.6)', 1);
+  drawLine(ctx, chart.rs_line, w, h, min, max, '#A78BFA', 1.6);
+
+  ctx.fillStyle = '#7C8595';
+  ctx.font = '600 10px JetBrains Mono, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('RS Line (vs SPY)', 6, 12);
+}
+
+function movingAverage(arr, windowSize){
+  const out = new Array(arr.length).fill(null);
+  for(let i = 0; i < arr.length; i++){
+    if(i < windowSize - 1){ continue; }
+    let sum = 0, valid = true;
+    for(let j = i - windowSize + 1; j <= i; j++){
+      if(arr[j] === null || arr[j] === undefined){ valid = false; break; }
+      sum += arr[j];
+    }
+    out[i] = valid ? sum / windowSize : null;
+  }
+  return out;
+}
+
+/* ===== BOOT ===== */
+loadAllScreenerData();
+checkApiHealth();
+</script>
+</body>
+</html>
